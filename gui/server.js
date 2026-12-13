@@ -169,7 +169,16 @@ function createGuiServer(options) {
 
   const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fkobf-gui-'))
   const tickets = new Map()
+  const activeStreams = new Set()
   let allowedHostHeaders = new Set()
+
+  // Windows refuses to delete a file that is still open (EPERM/EBUSY), so
+  // retry briefly and never let a cleanup problem crash the server.
+  function removeQuietly(target, recursive) {
+    try {
+      fs.rmSync(target, { recursive: Boolean(recursive), force: true, maxRetries: 10, retryDelay: 50 })
+    } catch {}
+  }
 
   function registerDownload(name, data) {
     const id = crypto.randomBytes(24).toString('hex')
@@ -188,7 +197,7 @@ function createGuiServer(options) {
     if (!ticket) return
     clearTimeout(ticket.timer)
     tickets.delete(id)
-    fs.rmSync(ticket.file, { force: true })
+    removeQuietly(ticket.file)
   }
 
   function checkHost(req) {
@@ -245,8 +254,8 @@ function createGuiServer(options) {
         await zipHandler.encryptZip(inPath, { session, hideNames: fields.hideNames === 'true', outPath })
         outputs.push(registerDownload(path.basename(names[0]).replace(/\.zip$/i, '') + '.fkob.zip', fs.readFileSync(outPath)))
       } finally {
-        fs.rmSync(inPath, { force: true })
-        fs.rmSync(outPath, { force: true })
+        removeQuietly(inPath)
+        removeQuietly(outPath)
       }
     } else {
       for (let i = 0; i < files.length; i++) {
@@ -288,8 +297,8 @@ function createGuiServer(options) {
         await zipHandler.decryptZip(inPath, { session, outPath })
         outputs.push(registerDownload(path.basename(names[0]).replace(/\.fkob\.zip$/i, '') + '.zip', fs.readFileSync(outPath)))
       } finally {
-        fs.rmSync(inPath, { force: true })
-        fs.rmSync(outPath, { force: true })
+        removeQuietly(inPath)
+        removeQuietly(outPath)
       }
     } else {
       for (let i = 0; i < files.length; i++) {
@@ -366,8 +375,13 @@ function createGuiServer(options) {
     })
 
     const stream = fs.createReadStream(ticket.file)
+    activeStreams.add(stream)
+    stream.on('close', () => activeStreams.delete(stream))
     stream.pipe(res)
-    res.on('close', () => dropTicket(id))
+    res.on('close', () => {
+      stream.destroy()
+      dropTicket(id)
+    })
     stream.on('error', () => res.destroy())
   }
 
@@ -447,10 +461,12 @@ function createGuiServer(options) {
   }
 
   function close() {
+    for (const stream of [...activeStreams]) stream.destroy()
     for (const id of [...tickets.keys()]) dropTicket(id)
     return new Promise((resolve) => {
       server.close(() => {
-        fs.rmSync(tempDir, { recursive: true, force: true })
+        for (const stream of [...activeStreams]) stream.destroy()
+        removeQuietly(tempDir, true)
         resolve()
       })
       if (typeof server.closeAllConnections === 'function') server.closeAllConnections()
