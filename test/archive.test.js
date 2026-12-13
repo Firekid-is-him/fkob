@@ -6,9 +6,10 @@ const os = require('os')
 const AdmZip = require('adm-zip')
 const zipHandler = require('../src/zip-handler')
 const archive = require('../src/archive')
+const { tmp } = require('./_helpers')
 
 function makeTempDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'fkobf-test-'))
+  return tmp('fkobf-test-')
 }
 
 test('zip encrypt and decrypt round trip preserves content and names', async () => {

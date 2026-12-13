@@ -1,18 +1,34 @@
 const fs = require('fs')
 const path = require('path')
+const ignore = require('./ignore')
+const { TMP_SUFFIX } = require('./stream-core')
 
 const FKOB_EXTENSION = '.fkob'
 
-function walkDirectory(rootPath) {
+function isTempArtifact(filePath) {
+  return filePath.endsWith(TMP_SUFFIX)
+}
+
+function walkDirectory(rootPath, options) {
+  const opts = options || {}
+  const filter = opts.filter || null
   const results = []
 
   function walk(currentPath) {
     const entries = fs.readdirSync(currentPath, { withFileTypes: true })
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+
     for (const entry of entries) {
       const fullPath = path.join(currentPath, entry.name)
+      const relPath = path.relative(rootPath, fullPath)
+
       if (entry.isDirectory()) {
+        if (filter && !filter.acceptsDir(relPath)) continue
         walk(fullPath)
       } else if (entry.isFile()) {
+        if (entry.name === ignore.IGNORE_FILE_NAME && currentPath === rootPath) continue
+        if (isTempArtifact(entry.name)) continue
+        if (filter && !filter.acceptsFile(relPath)) continue
         results.push(fullPath)
       }
     }
@@ -37,29 +53,42 @@ function toDecryptedPath(fkobPath) {
   return fkobPath.slice(0, -FKOB_EXTENSION.length)
 }
 
-function collectTargetsForEncrypt(inputPath) {
+function buildFilter(rootPath, options) {
+  const opts = options || {}
+  const ignoreLines = opts.useIgnoreFile === false ? [] : ignore.loadIgnoreFile(rootPath)
+  return ignore.createFilter({
+    defaultIgnore: opts.defaultIgnore,
+    ignoreLines,
+    include: opts.include,
+    exclude: opts.exclude
+  })
+}
+
+function collectFiles(inputPath, options, predicate) {
   const stat = fs.statSync(inputPath)
+
   if (stat.isDirectory()) {
-    return walkDirectory(inputPath).filter((filePath) => !isFkobFile(filePath))
+    const filter = buildFilter(inputPath, options)
+    return walkDirectory(inputPath, { filter }).filter(predicate)
   }
+
   if (stat.isFile()) {
     return [inputPath]
   }
+
   throw new Error(`Not a file or directory: ${inputPath}`)
 }
 
-function collectTargetsForDecrypt(inputPath) {
+function collectTargetsForEncrypt(inputPath, options) {
+  return collectFiles(inputPath, options, (filePath) => !isFkobFile(filePath))
+}
+
+function collectTargetsForDecrypt(inputPath, options) {
   const stat = fs.statSync(inputPath)
-  if (stat.isDirectory()) {
-    return walkDirectory(inputPath).filter(isFkobFile)
+  if (stat.isFile() && !isFkobFile(inputPath)) {
+    throw new Error(`Not a ${FKOB_EXTENSION} file: ${inputPath}`)
   }
-  if (stat.isFile()) {
-    if (!isFkobFile(inputPath)) {
-      throw new Error(`Not a ${FKOB_EXTENSION} file: ${inputPath}`)
-    }
-    return [inputPath]
-  }
-  throw new Error(`Not a file or directory: ${inputPath}`)
+  return collectFiles(inputPath, options, isFkobFile)
 }
 
 module.exports = {
@@ -68,6 +97,8 @@ module.exports = {
   isFkobFile,
   toEncryptedPath,
   toDecryptedPath,
+  buildFilter,
+  collectFiles,
   collectTargetsForEncrypt,
   collectTargetsForDecrypt
 }

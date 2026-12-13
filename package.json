@@ -1,8 +1,9 @@
 {
   "name": "fkobf",
-  "version": "0.1.0",
+  "version": "0.3.7",
   "description": "Self-hosted local file encryption and code obfuscation tool",
   "main": "src/index.js",
+  "types": "src/index.d.ts",
   "bin": {
     "fkobf": "./bin/cli.js"
   },
@@ -10,14 +11,18 @@
   "scripts": {
     "start": "node gui/server.js",
     "cli": "node bin/cli.js",
-    "test": "node --test"
+    "test": "node --test",
+    "audit": "npm audit --omit=dev --audit-level=high"
   },
   "files": [
     "src",
     "bin",
     "gui",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md",
+    "FORMAT.md",
+    "SECURITY.md"
   ],
   "keywords": [
     "encryption",
@@ -25,18 +30,35 @@
     "aes-256-gcm",
     "argon2",
     "self-hosted",
-    "cli"
+    "cli",
+    "file-encryption",
+    "streaming",
+    "key-rotation",
+    "obfuscator"
   ],
   "author": "Firekid",
   "license": "GPL-3.0",
+  "homepage": "https://github.com/Firekid-is-him/fkob#readme",
+  "bugs": {
+    "url": "https://github.com/Firekid-is-him/fkob/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Firekid-is-him/fkob.git"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  },
   "engines": {
     "node": ">=18.0.0"
   },
   "dependencies": {
-    "hash-wasm": "^4.12.0",
-    "adm-zip": "^0.5.10",
-    "javascript-obfuscator": "^4.1.1",
+    "adm-zip": "^0.6.1",
     "commander": "^12.0.0",
-    "prompts": "^2.4.2"
+    "hash-wasm": "^4.12.0",
+    "javascript-obfuscator": "^4.1.1",
+    "prompts": "^2.4.2",
+    "qrcode-generator": "^2.0.4"
   }
 }

@@ -5,6 +5,7 @@ const fs = require('fs')
 const path = require('path')
 const os = require('os')
 const obfuscateCore = require('../src/obfuscate-core')
+const { tmp } = require('./_helpers')
 
 function runNodeCode(code) {
   const tempFile = path.join(os.tmpdir(), `fkobf-test-${Date.now()}-${Math.random().toString(36).slice(2)}.js`)
@@ -62,7 +63,7 @@ test('advanced flags override preset defaults', () => {
 })
 
 test('obfuscateFile reads and writes files correctly', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fkobf-obf-test-'))
+  const dir = tmp('fkobf-obf-test-')
   const inputPath = path.join(dir, 'input.js')
   const outputPath = path.join(dir, 'output.js')
 
